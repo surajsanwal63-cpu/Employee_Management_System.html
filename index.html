@@ -378,10 +378,63 @@ function delDept(id){
 
 /* ---------- Attendance ---------- */
 function renderAtt(){
-  const date=$('attDate').value||todayStr();
-  const day=db.attendance[date]||{};
+  const d=$('attDate').value||todayStr();
+  const day=db.attendance[d]||{};
   const list=db.employees.filter(e=>e.status==='Active');
   $('attBody').innerHTML=list.length?list.map(e=>{
     const s=day[e.id];
     return `<tr><td>${e.id}</td><td>${esc(e.name)}</td><td>${esc(deptName(e.deptId))}</td>
-    <td>${s?`<span class="badge b-${s}">$
+    <td>${s?`<span class="badge b-${s}">${s}</span>`:'-'}</td>
+    <td><button class="btn-sm btn-ok" onclick="markAtt(${e.id},'Present')">P</button>
+    <button class="btn-sm btn-del" onclick="markAtt(${e.id},'Absent')">A</button>
+    <button class="btn-sm btn-light" onclick="markAtt(${e.id},'Leave')">L</button></td></tr>`;
+  }).join(''):'<tr><td colspan="5" class="empty">No active employees</td></tr>';
+}
+function markAtt(id,s){
+  const d=$('attDate').value||todayStr();
+  (db.attendance[d]=db.attendance[d]||{})[id]=s;
+  save();renderAll();
+}
+
+/* ---------- Leaves ---------- */
+const daysBetween=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5)+1;
+function renderLeaves(){
+  $('leaveBody').innerHTML=db.leaves.length?db.leaves.map(l=>`
+    <tr><td>${l.id}</td><td>${esc(empName(l.empId))}</td><td>${esc(l.from)}</td><td>${esc(l.to)}</td>
+    <td>${daysBetween(l.from,l.to)}</td><td>${esc(l.reason)||'-'}</td>
+    <td><span class="badge b-${l.status}">${l.status}</span></td>
+    <td>${l.status==='Pending'?`<button class="btn-sm btn-ok" onclick="setLeave(${l.id},'Approved')">Approve</button>
+    <button class="btn-sm btn-del" onclick="setLeave(${l.id},'Rejected')">Reject</button>`:''}</td></tr>`).join('')
+    :'<tr><td colspan="8" class="empty">No leave requests</td></tr>';
+}
+function openLeave(){
+  const act=db.employees.filter(e=>e.status==='Active');
+  if(!act.length) return alert('No active employees');
+  $('lEmp').innerHTML=act.map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('');
+  $('lFrom').value=todayStr();$('lTo').value=todayStr();$('lReason').value='';
+  openModal('mLeave');
+}
+function saveLeave(){
+  const from=$('lFrom').value,to=$('lTo').value;
+  if(!from||!to) return alert('Select both dates');
+  if(to<from) return alert('To date cannot be before From date');
+  db.leaves.push({id:nextId('leaves'),empId:+$('lEmp').value,from,to,reason:$('lReason').value.trim(),status:'Pending'});
+  save();closeModal('mLeave');renderAll();
+}
+function setLeave(id,s){
+  const l=db.leaves.find(x=>x.id===id);l.status=s;
+  if(s==='Approved'){
+    for(let d=new Date(l.from);d<=new Date(l.to);d.setDate(d.getDate()+1)){
+      const k=d.toISOString().slice(0,10);
+      (db.attendance[k]=db.attendance[k]||{})[l.empId]='Leave';
+    }
+  }
+  save();renderAll();
+}
+
+/* ---------- Start ---------- */
+function renderAll(){renderDashboard();renderEmps();renderDepts();renderAtt();renderLeaves();}
+if(sessionStorage.getItem('ems_login'))showApp();
+</script>
+</body>
+</html>
